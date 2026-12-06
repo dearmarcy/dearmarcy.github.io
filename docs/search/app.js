@@ -427,15 +427,27 @@ function randomStory() {
   if (!pool.length) return;
   const pick = pool[Math.floor(Math.random() * pool.length)];
 
-  // 先清掉年份篩選，否則抽到的故事可能被濾掉，按鈕就變成沒反應
+  // 清掉查詢字與年份篩選，否則抽到的故事可能被濾掉，按鈕就變成沒反應
   state.year = 0;
   el.years.querySelectorAll('button').forEach((x) =>
     x.setAttribute('aria-pressed', String(x.dataset.year === '0')));
-  setQuery('', false);
+  state.q = '';
+  el.q.value = '';
+  el.clear.hidden = true;
+
+  /* 抽完直接切進「只看這一集」。
+     不留在完整清單裡是刻意的：清單是一頁 60 則分批渲染的，要捲到第幾千則
+     就得先把前面每一則都做出來。實測抽到第 9,255 則時產生了 148,903 個
+     DOM 元素、頁面高度 121 萬 px、桌機卡 2.8 秒，之後滑動也跟著變頓。
+     切進單集只渲染那一集的二十幾則，瞬間完成，順便讓人看到同集其他信。
+     抽到哪一則完全不受影響，上面那顆「看全部」按鈕可以回到完整清單。 */
+  state.ep = EPS[pick.e].i;
+  syncURL();
+  search();
 
   const i = view.findIndex((v) => v.it === pick);
   if (i < 0) return;
-  while (shown <= i && shown < view.length) render(false);
+  while (shown <= i && shown < view.length) render(false);   // 超過 60 則的長集數
   const node = el.results.querySelector(`.row[data-idx="${i}"]`);
   if (node) {
     node.scrollIntoView({ behavior: 'smooth', block: 'center' });
