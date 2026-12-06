@@ -1231,14 +1231,48 @@ route(false);
 })();
 
 var slot=document.getElementById("slot");
-var pool=[],lastIdx=-1;
+var drawBtn=document.getElementById("draw");
+var pool=[],lastPick=null;
 
-document.getElementById("draw").addEventListener("click",function(){
-  if(!pool.length){ pool=LETTERS.slice(); }
+/* 完整信件庫。
+   頁面只內嵌 LETTERS 那 32 封當後備 —— 光靠它的話，抽滿 32 次就會開始
+   重複，而且永遠不會出現新集數。真正的一萬多封在搜尋站的索引裡，等到
+   使用者真的要抽的時候才去拿，沒按過這顆按鈕的人完全不會下載。
+   拿不到（離線、本機單獨預覽 landing）就繼續用後備清單，功能不會壞。 */
+var ALL=null,loading=false;
+function loadAll(){
+  if(ALL||loading) return;
+  loading=true;
+  fetch("search/data/index.json")
+    .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function(d){
+      var out=[],k,j,ep,c;
+      for(k=0;k<d.eps.length;k++){
+        ep=d.eps[k];
+        if(ep.r) continue;              /* 年齡限制的集數，訪客沒登入會播不動 */
+        for(j=0;j<ep.c.length;j++){
+          c=ep.c[j];
+          if(c[2]) continue;            /* 開場／感謝／業配這類罐頭段落不抽 */
+          out.push({t:c[1],i:ep.i,s:c[0],y:ep.y});
+        }
+      }
+      if(out.length>LETTERS.length){ ALL=out; pool=[]; }  /* 換完整庫，重置這一輪 */
+    })
+    .catch(function(){ /* 維持後備清單 */ })
+    .then(function(){ loading=false; });
+}
+/* 滑過或用鍵盤移到按鈕上就先去拿，這樣按下去通常已經載好了 */
+drawBtn.addEventListener("pointerenter",loadAll);
+drawBtn.addEventListener("focus",loadAll);
+
+drawBtn.addEventListener("click",function(){
+  loadAll();
+  var src=ALL||LETTERS;
+  if(!pool.length){ pool=src.slice(); }
   var n=Math.floor(Math.random()*pool.length);
   var L=pool.splice(n,1)[0];
-  if(L===lastIdx&&pool.length){ var L2=pool.splice(0,1)[0]; pool.push(L); L=L2; }
-  lastIdx=L;
+  if(L===lastPick&&pool.length){ var L2=pool.splice(0,1)[0]; pool.push(L); L=L2; }
+  lastPick=L;
   slot.innerHTML="";
   var meta=document.createElement("p");
   meta.className="meta";
